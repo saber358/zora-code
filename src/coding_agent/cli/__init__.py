@@ -30,7 +30,7 @@ def _configure_console() -> None:
 _configure_console()
 
 # APP_NAME：应用显示名称（横幅第一行）
-APP_NAME = "Loom Code"
+APP_NAME = "Zora Code"
 # VERSION：版本号（与 pyproject.toml 的 version 保持一致）
 VERSION = "0.1.0"
 

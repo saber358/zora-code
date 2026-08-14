@@ -1,8 +1,6 @@
-# Loom Code（织码）
+# Zora Code
 
 企业级 Coding Agent：基于 LangChain/LangGraph 的 CLI 编码助手。
-
-> 名字由来：Loom（织机）——LangChain 的「链」是织出来的，Loom Code 即「织码」。
 
 > 实施方案见 [docs/implementation-plan.md](docs/implementation-plan.md)。
 
