@@ -1,0 +1,62 @@
+# =============================================================
+# pyproject.toml —— 项目打包与工具配置（PEP 621 标准）
+# 这是 Python 项目的"单一事实来源"：声明依赖、入口点、构建方式
+# =============================================================
+
+# ---------- 构建系统 ----------
+[build-system]
+# requires：构建本项目本身所需的构建工具（安装时会先临时装它们）
+requires = ["setuptools>=68", "wheel"]
+# build-backend：指定用 setuptools 的现代 PEP 517 后端来构建
+build-backend = "setuptools.build_meta"
+
+# ---------- 项目元数据 ----------
+[project]
+# name：发行包名（pip 安装/依赖时用的名字）
+name = "coding-agent"
+# version：语义化版本号（与 cli 横幅保持一致）
+version = "0.1.0"
+# description：一句话说明项目用途
+description = "企业级 Coding Agent：基于 LangChain/LangGraph 的 CLI 编码助手"
+# readme：README 文件路径，会被渲染到 PyPI 项目主页
+readme = "README.md"
+# requires-python：最低 Python 版本要求
+requires-python = ">=3.12"
+# license：许可证声明（企业项目可按需换成私有协议）
+license = { text = "MIT" }
+
+# dependencies：运行时依赖（pip install 会自动解析安装）
+dependencies = [
+    "langchain>=0.3",            # LangChain 核心库（模型抽象、消息、工具）
+    "langchain-openai>=0.3",     # OpenAI 协议模型接入（兼容第三方 OpenAI API）
+    "langgraph>=0.2",            # 有状态 Agent 编排（计划-执行-HITL 状态机）
+    "prompt-toolkit>=3.0",       # 终端交互输入（现有 CLI 已使用）
+    "python-dotenv>=1.0",        # 加载 .env 环境变量（现有代码已使用）
+    "pydantic-settings>=2.0",    # 类型安全的分层配置（P0 新增）
+    "rich>=13.0",                # 终端富文本渲染：diff/语法高亮/markdown（P1 新增）
+    "structlog>=24.0",           # 结构化日志（企业级审计基础）
+]
+
+# ---------- 命令行入口点 ----------
+[project.scripts]
+# 安装后可在终端直接输入 "coding-agent" 启动，等价于 python -m coding_agent
+coding-agent = "coding_agent.main:main"
+
+# ---------- setuptools 包发现 ----------
+[tool.setuptools.packages.find]
+# where：告诉 setuptools 从哪里开始找包（src 布局）
+where = ["src"]
+
+# ---------- 可选：ruff 静态检查配置 ----------
+[tool.ruff]
+# line-length：单行最大长度（与 Black 默认一致）
+line-length = 100
+# target-version：按 Python 3.12 语法检查
+target-version = "py312"
+
+# ---------- 可选：mypy 类型检查配置 ----------
+[tool.mypy]
+# python_version：类型检查目标版本
+python_version = "3.12"
+# strict：开启严格模式（企业级代码建议开启，P0 阶段可先关闭再逐步收紧）
+strict = false
