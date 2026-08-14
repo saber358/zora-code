@@ -11,6 +11,8 @@ from prompt_toolkit.cursor_shapes import CursorShape
 from prompt_toolkit.key_binding import KeyBindings
 # patch_stdout：在 prompt 上方安全打印，避免破坏输入行渲染
 from prompt_toolkit.patch_stdout import patch_stdout
+# Style：prompt_toolkit 样式对象（用户输入用蓝底白字，与 AI 回复形成反转对比）
+from prompt_toolkit.styles import Style
 
 # print_banner：启动横幅打印函数
 from coding_agent.cli import print_banner
@@ -20,6 +22,15 @@ from coding_agent.cli.render import render_stream
 
 # _last_tool_outputs：模块级变量，保存上一轮的完整工具结果列表（供 ctrl+o 展开）
 _last_tool_outputs: list = []
+
+# _INPUT_STYLE：用户输入区的样式（蓝底白字）
+#   prompt —— 提示符（"> "）样式：蓝底亮白字加粗
+#   ""     —— 输入缓冲区的文字样式：蓝底亮白字
+# 与 AI 回复的默认样式（黑底白字）形成"背景色/文字色反转"的视觉区分
+_INPUT_STYLE = Style.from_dict({
+    "prompt": "bg:#005faf fg:#ffffff bold",  # 提示符：蓝底 + 白字 + 粗体
+    "": "bg:#005faf fg:#ffffff",             # 输入文字：蓝底 + 白字
+})
 
 
 def _make_key_bindings() -> KeyBindings:
@@ -58,8 +69,12 @@ async def run_async() -> None:
     # 打印启动横幅
     print_banner()
 
-    # session：交互输入会话，绑定 ctrl+o 展开，提示符为 "> "
-    session = PromptSession("> ", key_bindings=_make_key_bindings())
+    # session：交互输入会话，绑定 ctrl+o 展开、蓝底白字输入样式，提示符为 "> "
+    session = PromptSession(
+        "> ",
+        key_bindings=_make_key_bindings(),  # ctrl+o 展开完整工具结果
+        style=_INPUT_STYLE,                 # 输入区蓝底白字（与 AI 回复区分）
+    )
 
     # while True：无限循环，直到用户 Ctrl+C / Ctrl+D 退出
     while True:
