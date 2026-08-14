@@ -8,9 +8,26 @@
 
 # os：用于获取当前工作目录（getcwd）
 import os
+# sys：用于把标准流切换到 UTF-8 编码（避免 Unicode 字符崩溃）
+import sys
 
 # settings：全局配置单例，提供当前模型名（来自 OPENAI_MODEL 或默认值）
 from coding_agent.config.settings import settings
+
+
+def _configure_console() -> None:
+    """把标准输出/错误流切换到 UTF-8 编码，避免 ⚙、盲文字符在 GBK 下崩溃。"""
+    # 遍历 stdout 与 stderr 两个标准流
+    for stream in (sys.stdout, sys.stderr):
+        # reconfigure：Python 3.7+ 提供的运行时重配置方法（某些受限环境可能没有）
+        reconfigure = getattr(stream, "reconfigure", None)
+        # 若支持 reconfigure 则切换编码为 UTF-8，errors="replace" 避免无法编码时崩溃
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
+# 模块导入时立即配置（import coding_agent.cli 即生效）
+_configure_console()
 
 # APP_NAME：应用显示名称（横幅第一行）
 APP_NAME = "LangChain Agent"
