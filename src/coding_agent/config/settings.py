@@ -59,6 +59,7 @@ class Settings(BaseSettings):
         extra="ignore",           # extra：忽略 .env/环境中未声明的多余变量（不报错）
         case_sensitive=False,     # case_sensitive：环境变量名匹配不区分大小写
         populate_by_name=True,    # populate_by_name：允许用字段名（如 model_name）直接赋值
+        protected_namespaces=(),  # protected_namespaces：清空保护命名空间，允许 model_name/model_provider 等以 model_ 开头的字段
     )
 
 
