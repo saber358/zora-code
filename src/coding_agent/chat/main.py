@@ -13,6 +13,9 @@ from coding_agent.config.settings import settings
 # 事件数据类
 from coding_agent.chat.events import TextEvent, ToolStartEvent, ToolEndEvent
 
+# _CONFIG：运行时配置字典（传入 recursion_limit，防止复杂任务触发 25 步默认递归上限）
+_CONFIG = {"recursion_limit": settings.recursion_limit}
+
 
 def _initial_state(user_input: str) -> dict:
     """构造状态机的初始状态字典。
@@ -46,6 +49,7 @@ def chat_with_ai(user_input):
     return agent.stream(
         _initial_state(user_input),   # 初始状态
         stream_mode="messages",       # 消息级流式
+        config=_CONFIG,               # 运行时配置（递归上限）
     )
 
 
@@ -61,7 +65,7 @@ async def stream_events(user_input: str):
         ToolEndEvent    —— 工具调用结束
     """
     # 遍历底层 astream_events 事件流（v2 协议，事件更稳定）
-    async for event in agent.astream_events(_initial_state(user_input), version="v2"):
+    async for event in agent.astream_events(_initial_state(user_input), version="v2", config=_CONFIG):
         # kind：事件类型字符串
         kind = event.get("event")
         # data：事件负载字典（chunk / input / output 等）

@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # max_iterations：单次任务中 Agent 最多调用工具的次数（防止死循环、控制成本）
     max_iterations: int = 10
 
+    # recursion_limit：LangGraph 状态机的最大递归步数（agent⇄tools 循环上限）
+    # 默认 100 步（约 50 轮工具调用），复杂编码任务通常足够；可用环境变量 RECURSION_LIMIT 覆盖
+    recursion_limit: int = 100
+
     # ---- 加载行为配置 ----
 
     # model_config：pydantic-settings 的加载配置字典

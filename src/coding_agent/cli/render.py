@@ -14,6 +14,8 @@ from coding_agent.chat.events import TextEvent, ToolStartEvent, ToolEndEvent
 from coding_agent.chat.main import stream_events
 # ThinkingSpinner：终端动画（支持动态消息与绿点定格）
 from coding_agent.cli.spinner import ThinkingSpinner
+# GraphRecursionError：LangGraph 递归上限异常（用于友好提示）
+from langgraph.errors import GraphRecursionError
 
 
 # ============ 行数统计工具 ============
@@ -250,6 +252,9 @@ async def render_stream(user_input: str) -> list:
                 print(f"  ⎿  {summarize(event.name, event.output)}")
                 # 重新启动"思考中"动画，等待下一轮输出
                 spinner = ThinkingSpinner("思考中...").start()
+    except GraphRecursionError:
+        # 达到递归上限：给用户友好提示而非堆栈
+        print("\n⚠ 已达到最大工具调用步数（recursion_limit），任务可能过于复杂或未收敛；可增大 RECURSION_LIMIT 后重试。")
     finally:
         # 无论成功/异常都清理动画（幂等）
         if spinner is not None:
