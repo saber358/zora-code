@@ -1,6 +1,9 @@
-# Zora Code
+# Zora Code（曙光代码）
 
 企业级 Coding Agent：基于 LangChain/LangGraph 的 CLI 编码助手。
+
+> **名字寓意**：Zora 意为「黎明、曙光、破晓晨光」——
+> 黑暗总会过去，黎明即将到来。
 
 > 实施方案见 [docs/implementation-plan.md](docs/implementation-plan.md)。
 
