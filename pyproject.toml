@@ -12,8 +12,8 @@ build-backend = "setuptools.build_meta"
 
 # ---------- 项目元数据 ----------
 [project]
-# name：发行包名（pip 安装/依赖时用的名字）
-name = "coding-agent"
+# name：发行包名（PyPI 上唯一；命令名与包名可不同）
+name = "zora-code"
 # version：语义化版本号（与 cli 横幅保持一致）
 version = "0.1.0"
 # description：一句话说明项目用途
@@ -24,6 +24,21 @@ readme = "README.md"
 requires-python = ">=3.12"
 # license：许可证声明（企业项目可按需换成私有协议）
 license = { text = "MIT" }
+# authors：作者信息（PyPI 项目页展示，发布前改成真实信息）
+authors = [{ name = "Zora Code Team" }]
+# keywords：搜索关键词
+keywords = ["ai", "coding-agent", "cli", "langchain", "langgraph", "agent"]
+# classifiers：PyPI 分类标签
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+]
+# urls：项目主页（用内联表，避免 TOML 表切换吞掉后续键）
+urls = { Homepage = "https://github.com/yourname/zora-code" }
 
 # dependencies：运行时依赖（pip install 会自动解析安装）
 dependencies = [
@@ -39,8 +54,8 @@ dependencies = [
 
 # ---------- 命令行入口点 ----------
 [project.scripts]
-# 安装后可在终端直接输入 "coding-agent" 启动，等价于 python -m coding_agent
-coding-agent = "coding_agent.main:main"
+# 安装后可在终端直接输入 "zora" 启动（包名 zora-code，命令名 zora，二者解耦）
+zora = "coding_agent.main:main"
 
 # ---------- setuptools 包发现 ----------
 [tool.setuptools.packages.find]
