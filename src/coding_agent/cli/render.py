@@ -336,5 +336,8 @@ async def render_stream(user_input: str) -> list:
     # 有工具调用才打印汇总
     if line:
         print(f"\n{line}")
+    else:
+        # 无工具调用（纯对话）：AI 文本以无换行结尾，补一个换行，让下一个提示符从新行开始
+        print()
     # 返回完整工具结果（供展开）
     return tool_outputs

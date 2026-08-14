@@ -82,6 +82,8 @@ async def run_async() -> None:
         while True:
             # 异步阻塞读取一行输入；cursor 指定闪烁竖条光标
             user_input = await session.prompt_async(cursor=CursorShape.BLINKING_BEAM)
+            # 输入完成后换行：AI 输出（动画/工具状态/回答）从新的一行开始，与蓝底输入行分开
+            print()
             # 渲染本轮输出，返回完整工具结果列表
             outputs = await render_stream(user_input)
             # 把本轮完整结果合并进模块级列表（供 ctrl+o 展开）
