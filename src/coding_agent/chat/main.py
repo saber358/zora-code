@@ -11,7 +11,7 @@ from coding_agent.agent.graph import agent
 # settings：全局配置单例（提供工作区根目录）
 from coding_agent.config.settings import settings
 # 事件数据类
-from coding_agent.chat.events import TextEvent, ToolStartEvent, ToolEndEvent
+from coding_agent.chat.events import TextEvent, ToolPendingEvent, ToolStartEvent, ToolEndEvent
 
 # _CONFIG：运行时配置字典（传入 recursion_limit，防止复杂任务触发 25 步默认递归上限）
 _CONFIG = {"recursion_limit": settings.recursion_limit}
@@ -64,6 +64,8 @@ async def stream_events(user_input: str):
         ToolStartEvent  —— 工具调用开始
         ToolEndEvent    —— 工具调用结束
     """
+    # pending_announced：已产出 ToolPendingEvent 的工具名集合（避免流式分片重复产出）
+    pending_announced = set()
     # 遍历底层 astream_events 事件流（v2 协议，事件更稳定）
     async for event in agent.astream_events(_initial_state(user_input), version="v2", config=_CONFIG):
         # kind：事件类型字符串
@@ -71,10 +73,20 @@ async def stream_events(user_input: str):
         # data：事件负载字典（chunk / input / output 等）
         data = event.get("data", {})
 
-        # ---- 模型流式文本片段 ----
+        # ---- 模型流式文本片段 / 工具调用预告 ----
         if kind == "on_chat_model_stream":
             # chunk：模型产出的消息块（AIMessageChunk）
             chunk = data.get("chunk")
+            # tc_list：模型即将调用的工具（流式分片，name 仅首个 chunk 非空）
+            tc_list = getattr(chunk, "tool_calls", None)
+            # 检测到工具调用预告时，产出 ToolPendingEvent（仅首次，避免重复）
+            if tc_list:
+                for tc in tc_list:
+                    # tc_name：工具名（后续分片为空字符串，跳过）
+                    tc_name = tc.get("name") if isinstance(tc, dict) else None
+                    if tc_name and tc_name not in pending_announced:
+                        pending_announced.add(tc_name)
+                        yield ToolPendingEvent(name=tc_name)
             # content：文本内容（工具调用阶段可能为空，空则跳过）
             content = getattr(chunk, "content", "")
             # 仅在有文本时产出事件

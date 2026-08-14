@@ -2,14 +2,15 @@
 
 UI 效果：
     思考阶段  ⠋ 思考中...
-    工具开始  ⠋ Read(README.md)              （动画帧 + 工具名 + 参数）
-    工具完成  ● Read(README.md)              （绿点定格）
-              ⎿  Read 85 lines              （一行结果摘要）
+    工具预告  ⠋ Reading…                    （模型已决定调工具，参数未生成完）
+    工具开始  ⠋ Reading README.md           （动画帧 + 动名词 + 参数）
+    工具完成  ● Reading README.md           （绿点定格）
+              ⎿  Read 85 lines             （一行结果摘要）
     全部完成  Searched for 2 patterns, read 8 files (ctrl+o to expand)
 """
 
 # TextEvent / ToolStartEvent / ToolEndEvent：结构化事件类型
-from coding_agent.chat.events import TextEvent, ToolStartEvent, ToolEndEvent
+from coding_agent.chat.events import TextEvent, ToolPendingEvent, ToolStartEvent, ToolEndEvent
 # stream_events：异步事件流入口
 from coding_agent.chat.main import stream_events
 # ThinkingSpinner：终端动画（支持动态消息与绿点定格）
@@ -118,27 +119,60 @@ _TOOL_META = {
 }
 
 
+# _VERB_MAP：工具名 → 进行中动名词（Reading/Searching/...），用于"进行中"状态显示
+_VERB_MAP = {
+    "read_file":  "Reading",
+    "write_file": "Writing",
+    "edit_file":  "Editing",
+    "list_dir":   "Listing",
+    "grep":       "Searching",
+    "glob":       "Globbing",
+    "run_shell":  "Running",
+    "git_status": "Checking git status",
+    "git_diff":   "Checking git diff",
+    "git_branch": "Listing branches",
+    "git_commit": "Committing",
+}
+
+
+def format_pending(name: str) -> str:
+    """生成"进行中"状态文本（仅动名词 + 省略号）。
+
+    参数：
+        name : str —— 工具名
+
+    返回：
+        str —— 如 Reading…、Searching…
+    """
+    # verb：动名词（未知工具回退为原名）
+    verb = _VERB_MAP.get(name, name)
+    # 返回"动名词 + 省略号"
+    return f"{verb}…"
+
+
 def format_tool(name: str, args: dict) -> str:
-    """把工具名 + 参数格式化为显示文本。
+    """把工具名 + 参数格式化为"进行中"显示文本（动名词 + 参数）。
 
     参数：
         name : str  —— 工具名（如 read_file）
         args : dict —— 工具参数（如 {"path": "README.md"}）
 
     返回：
-        str —— 如 Read(README.md)、Search(pattern: "src/**")、GitStatus
+        str —— 如 Reading README.md、Searching pattern: "src/**"、Checking git status
     """
-    # 取元数据；未知工具回退为 (name, None, None)
-    label, arg_key, _summary = _TOOL_META.get(name, (name, None, None))
-    # 无主参数（如 git_status）：直接返回显示名
+    # verb：动名词（未知工具回退为原名）
+    verb = _VERB_MAP.get(name, name)
+    # 取主参数名；未知工具回退为 (name, None, None)
+    _label, arg_key, _summary = _TOOL_META.get(name, (name, None, None))
+    # 无主参数（如 git_status）：直接返回动名词
     if arg_key is None:
-        return label
+        return verb
     # value：主参数的值（缺省空字符串）
     value = args.get(arg_key, "")
     # pattern 类参数带"键名: 引号值"，其余（path/command/message）直接显示值
     if arg_key == "pattern":
-        return f'{label}({arg_key}: "{value}")'
-    return f"{label}({value})"
+        return f'{verb} {arg_key}: "{value}"'
+    return f"{verb} {value}"
 
 
 def summarize(name: str, output: str) -> str:
@@ -230,6 +264,13 @@ async def render_stream(user_input: str) -> list:
                     spinner = None
                 # 直接打印文本片段（不换行，逐 token 累加）
                 print(event.content, end="", flush=True)
+
+            # ---- 工具调用预告（模型已决定调工具，参数未生成完）----
+            elif isinstance(event, ToolPendingEvent):
+                # 把动画文案切换为"动名词…"（如 Reading…）
+                if spinner is None:
+                    spinner = ThinkingSpinner("").start()
+                spinner.set_message(format_pending(event.name))
 
             # ---- 工具调用开始 ----
             elif isinstance(event, ToolStartEvent):
