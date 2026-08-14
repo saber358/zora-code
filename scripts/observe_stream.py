@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, "src")
 
 # chat_with_ai：流式对话入口
-from coding_agent.chat.main import chat_with_ai
+from coding_agent.chat.stream import chat_with_ai
 
 # 遍历流式产出的 (chunk, metadata) 元组；问一个需要调用工具的问题
 for chunk, meta in chat_with_ai("请列出当前目录下的文件"):

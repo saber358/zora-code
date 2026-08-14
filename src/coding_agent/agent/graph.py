@@ -19,7 +19,7 @@ from coding_agent.agent.state import AgentState
 # make_agent_node：模型节点工厂
 from coding_agent.agent.nodes import make_agent_node
 # model：全局模型单例
-from coding_agent.model.base_model import model
+from coding_agent.model.factory import model
 # build_default_tools：默认工具列表
 from coding_agent.tools.registry import build_default_tools
 

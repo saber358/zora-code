@@ -14,7 +14,7 @@ import time
 sys.path.insert(0, "src")
 
 # chat_with_ai：流式对话入口
-from coding_agent.chat.main import chat_with_ai
+from coding_agent.chat.stream import chat_with_ai
 
 # start：记录开始时间（用于超时保护与耗时统计）
 start = time.time()

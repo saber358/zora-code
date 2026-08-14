@@ -11,7 +11,7 @@ import time
 sys.path.insert(0, "src")
 
 # stream_events：结构化事件流
-from coding_agent.chat.main import stream_events
+from coding_agent.chat.stream import stream_events
 
 
 async def main() -> None:

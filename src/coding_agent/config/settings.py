@@ -1,72 +1,163 @@
-"""配置模块：使用 pydantic-settings 定义类型安全的分层配置。
+"""配置模块：三层配置加载与全局设置单例。
 
-配置优先级（后者覆盖前者）：
-    1. 代码中的默认值（字段的 default 值）
-    2. .env 文件中的值
-    3. 操作系统环境变量中的值
+配置优先级（高 → 低）：
+    1. 环境变量 ZORA_*（如 ZORA_API_KEY）
+    2. 用户配置文件 ~/.zora/config.toml（首次运行自动生成模板）
+    3. 旧版 OPENAI_* 环境变量（过渡兼容，来自项目根 .env）
+    4. 代码默认值
 
-P3 阶段会扩展为完整分层：系统默认 → 组织 → 项目 → 用户 → 环境变量。
+当前仅支持 OpenAI 格式的模型协议（provider = "openai"）。
 """
 
-# 从标准库导入 Path 类型，用于表示文件系统路径
+# os：读取环境变量（ZORA_* / OPENAI_*）
+import os
+
+# tomllib：解析 TOML 配置文件（Python 3.11+ 内置，无需额外依赖）
+import tomllib
+
+# Path：路径类型
 from pathlib import Path
 
-# Field：用于给字段附加元数据（如环境变量别名、默认值等）
-from pydantic import Field
+# load_dotenv：加载项目根 .env（兼容旧版 OPENAI_* 配置；override=False 不覆盖已有环境变量）
+from dotenv import load_dotenv
 
-# BaseSettings：pydantic-settings 的基类，能自动从 .env 和环境变量加载配置
-# SettingsConfigDict：配置加载行为的字典（env 文件路径、编码等）
-from pydantic_settings import BaseSettings, SettingsConfigDict
+# BaseModel：pydantic 数据模型（类型安全）
+from pydantic import BaseModel
+
+# 路径工具：配置目录与配置文件路径
+from coding_agent.config.paths import ensure_zora_dir, get_config_path, get_zora_home
+
+# 模块导入时加载项目根 .env（旧版 OPENAI_* 兼容层）
+load_dotenv(override=False)
 
 
-class Settings(BaseSettings):
-    """应用全局配置类。
+# _CONFIG_TEMPLATE：首次运行时写入 ~/.zora/config.toml 的模板（带注释说明）
+_CONFIG_TEMPLATE = """# ============================================================
+# Zora Code 用户配置文件（首次运行自动生成，可手动编辑）
+#
+# 配置优先级（高 → 低）：
+#   1. 环境变量 ZORA_*（如 ZORA_API_KEY）
+#   2. 本文件
+#   3. 旧版 OPENAI_* 环境变量（过渡兼容）
+#   4. 代码默认值
+#
+# 修改后重启 Zora 生效。
+# ============================================================
 
-    所有配置项集中在此声明，类型安全：错误的类型会在启动时立即报错。
-    每个字段都有默认值，可被 .env 或环境变量覆盖。
-    """
+[model]
+# 模型协议类型：目前仅支持 openai 格式
+provider = "openai"
+# 第三方 OpenAI 兼容 API 地址（如 https://api.example.com/v1）
+base_url = ""
+# API 密钥（建议用环境变量 ZORA_API_KEY 提供，不写入本文件更安全）
+api_key = ""
+# 模型 ID（按第三方提供的模型名填写）
+model = "gpt-5.5"
+"""
 
-    # ---- 模型相关配置（D1 已确认：第三方 OpenAI 兼容 API）----
 
-    # model_provider：模型协议类型，固定 'openai' 表示 OpenAI 兼容协议（第三方网关也走这个）
+class Settings(BaseModel):
+    """应用全局配置（类型安全，字段含义见各注释）。"""
+
+    # ---- 模型配置（目前仅支持 openai 格式）----
+
+    # model_provider：模型协议类型，固定 openai（第三方 OpenAI 兼容网关同样适用）
     model_provider: str = "openai"
+    # model_base_url：第三方 OpenAI 兼容 API 地址（如 https://api.example.com/v1）
+    model_base_url: str | None = None
+    # model_api_key：API 密钥（绝不允许写入日志/审计）
+    model_api_key: str | None = None
+    # model_name：模型 ID（按第三方提供的模型名填写）
+    model_name: str = "gpt-5.5"
 
-    # model_name：模型 ID，默认 'gpt-5.5'；validation_alias 指定从环境变量 OPENAI_MODEL 读取
-    model_name: str = Field(default="gpt-5.5", validation_alias="OPENAI_MODEL")
+    # ---- 路径与行为配置 ----
 
-    # openai_base_url：第三方 API 网关地址（如 https://xxx/v1），从 OPENAI_BASE_URL 读取
-    openai_base_url: str | None = Field(default=None, validation_alias="OPENAI_BASE_URL")
-
-    # openai_api_key：API 密钥，从 OPENAI_API_KEY 读取；此值绝不允许写入日志或审计
-    openai_api_key: str | None = Field(default=None, validation_alias="OPENAI_API_KEY")
-
-    # ---- 路径相关配置 ----
-
-    # workspace_root：Agent 可操作文件/命令的工作区根目录（沙箱边界，越界一律拒绝）
+    # zora_home：Zora 配置目录（默认 ~/.zora，可用 ZORA_HOME 覆盖）
+    zora_home: Path = Path.home() / ".zora"
+    # workspace_root：Agent 可操作文件的工作区根目录（沙箱边界，越界拒绝）
     workspace_root: Path = Path.cwd()
-
-    # ---- Agent 行为配置 ----
-
-    # max_iterations：单次任务中 Agent 最多调用工具的次数（防止死循环、控制成本）
+    # max_iterations：单次任务最多调用工具的轮数（预留：成本控制）
     max_iterations: int = 10
-
-    # recursion_limit：LangGraph 状态机的最大递归步数（agent⇄tools 循环上限）
-    # 默认 100 步（约 50 轮工具调用），复杂编码任务通常足够；可用环境变量 RECURSION_LIMIT 覆盖
+    # recursion_limit：LangGraph 状态机最大递归步数（agent⇄tools 循环上限）
     recursion_limit: int = 100
 
-    # ---- 加载行为配置 ----
 
-    # model_config：pydantic-settings 的加载配置字典
-    model_config = SettingsConfigDict(
-        env_file=".env",          # env_file：从项目根目录的 .env 加载（相对当前工作目录）
-        env_file_encoding="utf-8",  # env_file_encoding：.env 文件的字符编码
-        extra="ignore",           # extra：忽略 .env/环境中未声明的多余变量（不报错）
-        case_sensitive=False,     # case_sensitive：环境变量名匹配不区分大小写
-        populate_by_name=True,    # populate_by_name：允许用字段名（如 model_name）直接赋值
-        protected_namespaces=(),  # protected_namespaces：清空保护命名空间，允许 model_name/model_provider 等以 model_ 开头的字段
+def ensure_config_file() -> None:
+    """确保配置文件存在：首次运行时生成带注释的模板。"""
+    # 确保配置目录存在（~/.zora）
+    ensure_zora_dir()
+    # 配置文件路径
+    path = get_config_path()
+    # 已存在则跳过（不覆盖用户配置）
+    if path.exists():
+        return
+    # 写入模板
+    path.write_text(_CONFIG_TEMPLATE, encoding="utf-8")
+    # 提示用户填写
+    print(f"已生成配置文件：{path}（请填写 [model] 下的 base_url / api_key / model）")
+
+
+def _read_user_config() -> dict:
+    """读取用户配置文件内容（不存在或解析失败返回空字典）。"""
+    # 配置文件路径
+    path = get_config_path()
+    # 不存在返回空字典
+    if not path.exists():
+        return {}
+    # 尝试解析 TOML；失败时不阻断启动，提示后返回空字典
+    try:
+        with open(path, "rb") as f:  # tomllib 要求二进制模式
+            return tomllib.load(f)
+    except (tomllib.TOMLDecodeError, OSError) as e:
+        # 配置损坏：给出明确提示（工程化要求：单点配置错误不致命）
+        print(f"⚠ 配置文件解析失败，已忽略：{path}（{e}）")
+        return {}
+
+
+def load_settings() -> Settings:
+    """按优先级加载配置并返回 Settings 实例。
+
+    加载顺序（高 → 低）：
+        ZORA_* 环境变量 → config.toml → OPENAI_* 旧环境变量 → 默认值
+    """
+    # 确保配置文件存在（首次运行生成模板）
+    ensure_config_file()
+    # 读取用户配置
+    cfg = _read_user_config()
+    # model_cfg：TOML 中 [model] 表的内容（异常结构回退空字典）
+    model_cfg = cfg.get("model", {}) if isinstance(cfg, dict) else {}
+
+    def pick(env_name: str, toml_key: str, fallback: str | None):
+        """按优先级取值：ZORA_* 环境变量 → config.toml → fallback。
+
+        参数：
+            env_name : 新环境变量名（如 ZORA_API_KEY）
+            toml_key : config.toml 中 [model] 表的键（如 api_key）
+            fallback : 兜底值（旧 OPENAI_* 环境变量或硬编码默认值）
+
+        返回：
+            str | None —— 最终取值。
+        """
+        # 1. ZORA_* 环境变量（非空才采用）
+        val = os.getenv(env_name)
+        if val:
+            return val
+        # 2. config.toml 的 [model] 表（非空才采用）
+        val = model_cfg.get(toml_key)
+        if val not in (None, ""):
+            return val
+        # 3. 兜底值
+        return fallback
+
+    # 构造 Settings（旧版 OPENAI_* 环境变量作为 fallback 兼容）
+    return Settings(
+        model_provider=pick("ZORA_PROVIDER", "provider", "openai"),
+        model_base_url=pick("ZORA_BASE_URL", "base_url", os.getenv("OPENAI_BASE_URL")),
+        model_api_key=pick("ZORA_API_KEY", "api_key", os.getenv("OPENAI_API_KEY")),
+        model_name=pick("ZORA_MODEL", "model", os.getenv("OPENAI_MODEL") or "gpt-5.5"),
+        zora_home=get_zora_home(),
     )
 
 
-# settings：模块级全局单例配置对象（import 本模块时即完成加载与类型校验）
-# 后续所有模块统一 from coding_agent.config import settings 复用同一个实例
-settings = Settings()
+# settings：模块级全局配置单例（导入本模块时即完成加载）
+settings = load_settings()

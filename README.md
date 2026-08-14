@@ -15,8 +15,11 @@ python -m venv .venv
 .venv\Scripts\activate        # Windows
 pip install -e .
 
-# 2. 配置环境变量
-cp .env.example .env            # 填入真实的 OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL
+# 2. 配置模型接入（二选一，环境变量优先级更高）
+#    方式 A（推荐）：编辑用户配置文件（首次运行自动生成）
+#      Windows: C:\Users\<你>\.zora\config.toml，填入 [model] 下的 base_url / api_key / model
+#    方式 B：环境变量
+#      $env:ZORA_BASE_URL="..."; $env:ZORA_API_KEY="..."; $env:ZORA_MODEL="..."
 
 # 3. 启动交互式 CLI
 coding-agent
@@ -29,8 +32,8 @@ python -m coding_agent
 ```
 src/coding_agent/
 ├── main.py              # 入口
-├── config/              # 分层配置（pydantic-settings）
-├── model/               # 模型工厂
+├── config/              # 配置：ZORA_* 环境变量 → ~/.zora/config.toml → 默认值
+├── model/               # 模型工厂（factory.py，OpenAI 兼容协议）
 ├── agent/               # LangGraph 状态机（计划-执行-HITL）
 ├── tools/               # 工具（filesystem/search/shell/git/...）
 ├── sandbox/             # 命令执行沙箱

@@ -20,7 +20,7 @@ import time
 # TextEvent / ToolStartEvent / ToolEndEvent：结构化事件类型
 from coding_agent.chat.events import TextEvent, ToolPendingEvent, ToolStartEvent, ToolEndEvent
 # stream_events：异步事件流入口
-from coding_agent.chat.main import stream_events
+from coding_agent.chat.stream import stream_events
 # ThinkingSpinner：终端动画（支持动态消息与绿点定格）
 from coding_agent.cli.spinner import ThinkingSpinner
 # GraphRecursionError：LangGraph 递归上限异常（用于友好提示）

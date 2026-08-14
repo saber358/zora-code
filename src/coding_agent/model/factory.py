@@ -1,9 +1,6 @@
-"""模型工厂模块：创建统一的聊天模型实例。
+"""模型工厂模块：创建统一的聊天模型实例（OpenAI 兼容协议）。
 
-迁移说明：原 agent_core/model/base_model.py 直接写死 provider/model，
-且依赖 dotenv 手动加载 .env。现改为：
-    - 配置来源统一走 coding_agent.config.settings（pydantic-settings）
-    - 模型参数（model/base_url/api_key）从 settings 读取，可被环境变量覆盖
+配置来源：coding_agent.config.settings（ZORA_* 环境变量 / ~/.zora/config.toml）。
 """
 
 # init_chat_model：LangChain 提供的统一模型构造函数（按协议 + 模型名创建实例）
@@ -27,8 +24,8 @@ def create_model():
     return init_chat_model(
         model=settings.model_name,          # 模型 ID
         model_provider=settings.model_provider,  # 协议类型（openai）
-        base_url=settings.openai_base_url,  # 网关地址
-        api_key=settings.openai_api_key,    # 密钥
+        base_url=settings.model_base_url,   # 第三方网关地址
+        api_key=settings.model_api_key,     # 密钥
     )
 
 
