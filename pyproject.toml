@@ -17,7 +17,7 @@ name = "coding-agent"
 # version：语义化版本号（与 cli 横幅保持一致）
 version = "0.1.0"
 # description：一句话说明项目用途
-description = "企业级 Coding Agent：基于 LangChain/LangGraph 的 CLI 编码助手"
+description = "Loom Code（织码）—— 企业级 Coding Agent：基于 LangChain/LangGraph 的 CLI 编码助手"
 # readme：README 文件路径，会被渲染到 PyPI 项目主页
 readme = "README.md"
 # requires-python：最低 Python 版本要求
