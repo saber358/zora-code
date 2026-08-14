@@ -1,36 +1,98 @@
-"""对话入口模块：把用户输入交给 LangGraph Agent，返回稳定的流式协议。
+"""对话入口模块：把用户输入交给 LangGraph Agent，产出流式结果。
 
-流式协议说明：
-    chat_with_ai 返回一个迭代器，每项为 (message_chunk, metadata) 元组。
-    CLI 层消费该协议做实时打印与渲染。
+提供两种接口：
+    chat_with_ai  —— 同步迭代器，产出 (chunk, metadata) 元组（底层 messages 流，兼容旧用法）
+    stream_events —— 异步迭代器，产出结构化事件（TextEvent/ToolStartEvent/ToolEndEvent），
+                     供 CLI 渲染 Claude Code 风格的工具状态 UI
 """
 
-# agent：模块级 LangGraph 状态机单例（P1 起替代旧的 create_react_agent）
+# agent：模块级 LangGraph 状态机单例
 from coding_agent.agent.graph import agent
 # settings：全局配置单例（提供工作区根目录）
 from coding_agent.config.settings import settings
+# 事件数据类
+from coding_agent.chat.events import TextEvent, ToolStartEvent, ToolEndEvent
 
 
-def chat_with_ai(user_input):
-    """以流式方式与 AI 对话。
+def _initial_state(user_input: str) -> dict:
+    """构造状态机的初始状态字典。
 
     参数：
         user_input : str —— 用户输入的自然语言消息
 
     返回：
-        iterator —— 迭代器，每项为 (message_chunk, metadata) 元组；
-                    message_chunk 含 .content 属性，metadata 含流式元信息。
+        dict —— 完整初始状态（消息、模式、工作区、用量、会话标识）。
     """
-    # initial_state：状态机的初始状态（完整填充所有字段）
-    initial_state = {
+    # 返回完整初始状态（所有字段一次性填充）
+    return {
         "messages": [{"role": "user", "content": user_input}],  # 用户消息（角色 user）
-        "mode": "chat",                     # 交互模式：chat（P1 固定）
+        "mode": "chat",                     # 交互模式：chat（当前固定）
         "workspace": str(settings.workspace_root),  # 工作区根目录字符串
         "usage": {},                        # 用量累计：空字典
-        "session_id": "",                   # 会话标识：P1 暂为空
+        "session_id": "",                   # 会话标识：当前暂为空
     }
-    # agent.stream：以消息级流式模式运行状态机，产出 (chunk, metadata) 元组
+
+
+def chat_with_ai(user_input):
+    """以同步流式方式对话（底层 stream_mode="messages"，兼容旧用法）。
+
+    参数：
+        user_input : str —— 用户输入
+
+    返回：
+        iterator —— 每项为 (message_chunk, metadata) 元组。
+    """
+    # 以消息级流式模式运行状态机
     return agent.stream(
-        initial_state,       # 初始状态
-        stream_mode="messages",  # 消息级流式
+        _initial_state(user_input),   # 初始状态
+        stream_mode="messages",       # 消息级流式
     )
+
+
+async def stream_events(user_input: str):
+    """异步产出结构化事件流，供 CLI 渲染工具状态 UI。
+
+    参数：
+        user_input : str —— 用户输入
+
+    产出（async generator）：
+        TextEvent       —— AI 文本片段
+        ToolStartEvent  —— 工具调用开始
+        ToolEndEvent    —— 工具调用结束
+    """
+    # 遍历底层 astream_events 事件流（v2 协议，事件更稳定）
+    async for event in agent.astream_events(_initial_state(user_input), version="v2"):
+        # kind：事件类型字符串
+        kind = event.get("event")
+        # data：事件负载字典（chunk / input / output 等）
+        data = event.get("data", {})
+
+        # ---- 模型流式文本片段 ----
+        if kind == "on_chat_model_stream":
+            # chunk：模型产出的消息块（AIMessageChunk）
+            chunk = data.get("chunk")
+            # content：文本内容（工具调用阶段可能为空，空则跳过）
+            content = getattr(chunk, "content", "")
+            # 仅在有文本时产出事件
+            if content:
+                yield TextEvent(content=content)
+
+        # ---- 工具调用开始 ----
+        elif kind == "on_tool_start":
+            # 产出工具开始事件：工具名 + 完整参数字典
+            yield ToolStartEvent(
+                name=event.get("name", ""),      # 工具名
+                args=data.get("input", {}) or {},  # 参数（缺省给空字典）
+            )
+
+        # ---- 工具调用结束 ----
+        elif kind == "on_tool_end":
+            # output：工具返回对象（通常为 ToolMessage，含 content 字符串）
+            output = data.get("output")
+            # 提取文本结果：优先取 .content，否则退化为字符串表示
+            content = getattr(output, "content", str(output) if output is not None else "")
+            # 产出工具结束事件
+            yield ToolEndEvent(
+                name=event.get("name", ""),  # 工具名
+                output=content,              # 完整文本结果
+            )

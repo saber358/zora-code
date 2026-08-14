@@ -12,6 +12,7 @@
 from langgraph.graph import StateGraph, START, END
 # ToolNode：工具执行节点；tools_condition：判断是否继续调用工具的路由函数
 from langgraph.prebuilt import ToolNode, tools_condition
+from openai.types.beta.threads.runs.code_interpreter_output_image import Image
 
 # AgentState：状态结构定义
 from coding_agent.agent.state import AgentState
@@ -60,3 +61,5 @@ def build_agent():
 
 # agent：模块级单例状态机（import 本模块时编译一次，后续复用，避免重复编译开销）
 agent = build_agent()
+
+
