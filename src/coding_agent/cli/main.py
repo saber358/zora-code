@@ -76,14 +76,22 @@ async def run_async() -> None:
         style=_INPUT_STYLE,                 # 输入区蓝底白字（与 AI 回复区分）
     )
 
-    # while True：无限循环，直到用户 Ctrl+C / Ctrl+D 退出
-    while True:
-        # 异步阻塞读取一行输入；cursor 指定闪烁竖条光标
-        user_input = await session.prompt_async(cursor=CursorShape.BLINKING_BEAM)
-        # 渲染本轮输出，返回完整工具结果列表
-        outputs = await render_stream(user_input)
-        # 把本轮完整结果合并进模块级列表（供 ctrl+o 展开）
-        _last_tool_outputs.extend(outputs)
+    # try：捕获退出信号（Ctrl+C / Ctrl+D），优雅退出而不打印堆栈
+    try:
+        # while True：无限循环，直到用户退出
+        while True:
+            # 异步阻塞读取一行输入；cursor 指定闪烁竖条光标
+            user_input = await session.prompt_async(cursor=CursorShape.BLINKING_BEAM)
+            # 渲染本轮输出，返回完整工具结果列表
+            outputs = await render_stream(user_input)
+            # 把本轮完整结果合并进模块级列表（供 ctrl+o 展开）
+            _last_tool_outputs.extend(outputs)
+    except KeyboardInterrupt:
+        # Ctrl+C：打印告别语后正常退出（返回码 0，不打印堆栈）
+        print("\n再见，Zora 期待与你重逢")
+    except EOFError:
+        # Ctrl+D（EOF）：同样优雅退出
+        print("\n再见，Zora 期待与你重逢")
 
 
 def run() -> None:
