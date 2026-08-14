@@ -1,13 +1,21 @@
 """渲染模块：把结构化事件渲染为 Claude Code 风格的工具状态 UI。
 
 UI 效果：
-    思考阶段  ⠋ 思考中...
+    思考阶段  ⠋ 思考中 Ns...               （带等待计时，Ns 为已等待秒数）
     工具预告  ⠋ Reading…                    （模型已决定调工具，参数未生成完）
     工具开始  ⠋ Reading README.md           （动画帧 + 动名词 + 参数）
     工具完成  ● Reading README.md           （绿点定格）
               ⎿  Read 85 lines             （一行结果摘要）
     全部完成  Searched for 2 patterns, read 8 files (ctrl+o to expand)
+
+依赖：asyncio（后台计时任务）、time（思考耗时显示）。
 """
+
+# asyncio：创建后台计时任务（每秒刷新"思考中 Ns..."）
+import asyncio
+
+# time：记录思考阶段起始时间
+import time
 
 # TextEvent / ToolStartEvent / ToolEndEvent：结构化事件类型
 from coding_agent.chat.events import TextEvent, ToolPendingEvent, ToolStartEvent, ToolEndEvent
@@ -251,9 +259,27 @@ async def render_stream(user_input: str) -> list:
     tool_outputs = []
     # spinner：当前动画（思考中 / 工具执行中），单实例复用，动态更换文案
     spinner = None
+    # thinking_start：当前"思考"阶段的起始时间（用于计时显示）
+    thinking_start = time.time()
+    # ticker：每秒刷新"思考中 Ns..."文案的后台任务
+    ticker = None
+
+    async def _tick_thinker() -> None:
+        """后台任务：每秒把"思考中..."更新为"思考中 Ns..."，让等待有感知。"""
+        # 无限循环，每秒一次
+        while True:
+            await asyncio.sleep(1)
+            # 仅当动画仍在且处于思考状态（文案含"思考中"）时更新计时
+            if spinner is not None and "思考中" in spinner.message:
+                # elapsed：已等待的整秒数
+                elapsed = int(time.time() - thinking_start)
+                spinner.set_message(f"思考中 {elapsed}s...")
+
     try:
         # 启动"思考中"动画
         spinner = ThinkingSpinner("思考中...").start()
+        # 启动计时刷新任务
+        ticker = asyncio.create_task(_tick_thinker())
         # 异步遍历结构化事件流
         async for event in stream_events(user_input):
             # ---- AI 文本片段 ----
@@ -291,12 +317,17 @@ async def render_stream(user_input: str) -> list:
                 tool_outputs.append((event.name, event.output))
                 # 打印一行摘要（默认带换行，摘要后另起一行）
                 print(f"  ⎿  {summarize(event.name, event.output)}")
+                # 重置思考计时起点（新一轮思考从 0 计）
+                thinking_start = time.time()
                 # 重新启动"思考中"动画，等待下一轮输出
                 spinner = ThinkingSpinner("思考中...").start()
     except GraphRecursionError:
         # 达到递归上限：给用户友好提示而非堆栈
         print("\n⚠ 已达到最大工具调用步数（recursion_limit），任务可能过于复杂或未收敛；可增大 RECURSION_LIMIT 后重试。")
     finally:
+        # 取消计时任务（避免残留后台任务）
+        if ticker is not None:
+            ticker.cancel()
         # 无论成功/异常都清理动画（幂等）
         if spinner is not None:
             spinner.stop()

@@ -71,6 +71,12 @@ class ThinkingSpinner:
         # 直接赋值（字符串赋值是原子操作，线程安全）
         self._message = message
 
+    @property
+    def message(self) -> str:
+        """当前显示文本（只读，供外部判断 spinner 所处状态）。"""
+        # 返回当前文案
+        return self._message
+
     def start(self) -> "ThinkingSpinner":
         """启动动画线程并返回自身（支持链式调用）。
 
