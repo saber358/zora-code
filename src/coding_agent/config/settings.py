@@ -51,8 +51,8 @@ provider = "openai"
 base_url = ""
 # API 密钥（建议用环境变量 ZORA_API_KEY 提供，不写入本文件更安全）
 api_key = ""
-# 模型 ID（按第三方提供的模型名填写）
-model = "gpt-5.5"
+# 模型 ID（按第三方提供的模型名填写；留空则使用默认 gpt-5.5）
+model = ""
 """
 
 
